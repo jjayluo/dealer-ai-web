@@ -60,7 +60,7 @@ Linux/WSL 下默认数据库为 `backend/data/dealer.sqlite`。**推荐在 WSL �
 
 | 模块 | 功能 |
 | --- | --- |
-| 库存 | 新建、查看、编辑、归档（写操作仅 Owner/Manager）；Make 下拉、Transmission 下拉（Automatic / Manual / CVT / eCVT / Other / Unknown）；CARFAX 里程来源/日期、事故/title/服务历史、检查状态和 test-only 字段；草稿；VIN/库存号唯一检查；车型、品牌、状态、价格、关键词筛选；分页；真实统计；JPEG/PNG 照片上传、预览、删除（10 张，每张 10 MB）；价格、里程和年份校验 |
+| 库存 | 新建、查看、编辑、归档（写操作仅 Owner/Manager）；Make 下拉、Body Type 下拉（含 Hatchback）、Transmission 下拉（Automatic / Manual / CVT / eCVT / Other / Unknown）、Drivetrain 下拉（FWD / RWD / AWD / 4WD / Unknown）；CARFAX 里程来源/日期、事故/title/服务历史、检查状态和 test-only 字段；草稿；VIN/库存号唯一检查；车型、品牌、状态、价格、关键词筛选；分页；真实统计；JPEG/PNG 照片上传、预览、删除（10 张，每张 10 MB）；价格、里程和年份校验 |
 | 客户 | 档案、联系方式、首选联系方式、意向车辆、负责人、状态、语言、禁止联系标记；联系方式标准化；同邮箱/电话的重复候选提示（保留独立客户，不自动合并）；备注、置顶备注、操作历史、关联线索；Sales/BDC 仅访问分配范围内的记录 |
 | 线索 | 新建、查看、编辑、归档；关联客户及车辆；来源、负责人、优先级、客户留言；阶段管理（`lost` 必填原因，重开必填原因）；外部来源编号去重；搜索筛选分页；阶段变化历史；Sales/BDC 仅访问分配范围内的记录 |
 | 用户 | 员工列表、邀请、接受邀请、角色调整、启用/禁用、撤销邀请；最后一个活动 Owner 保护；角色或状态变化立即使旧令牌失效 |
@@ -104,7 +104,7 @@ Linux/WSL 下默认数据库为 `backend/data/dealer.sqlite`。**推荐在 WSL �
 
 ## 库存表单与 CARFAX 历史
 
-- Make 使用下拉列表；Transmission 固定为 `Automatic / Manual / CVT / eCVT / Other / Unknown`，CVT 与 eCVT 分开。
+- Make 使用下拉列表；Body Type 下拉包含 `Hatchback`；Transmission 固定为 `Automatic / Manual / CVT / eCVT / Other / Unknown`，CVT 与 eCVT 分开；Drivetrain 固定为 `FWD / RWD / AWD / 4WD / Unknown`，未核实统一使用 `Unknown`，不根据车型名称推断。
 - 车辆保存结构化历史：`mileage_source`、`mileage_reported_at`、`mileage_conflict`、`title_status`、`accident_count`、`accident_summary`、`service_record_count`、`last_service_date`、`history_summary`、`history_report_date`、`history_report_url`、`hybrid_battery_status`、`smog_status`、`ac_status`、`inspection_notes`、`inspection_conflict`。
 - CARFAX 报告的最后里程写入 `mileage`，报告日期写入 `mileage_reported_at`，来源写入 `CARFAX`。它是历史读数，不是实时里程。
 - `test_current_mileage` / `test_mileage_note` 是 manager-only 的测试字段；只有 `DEALER_AI_TEST_MODE=1` 时 AI 才会使用，并在 staff notes 中明确标注 test-only。生产环境默认不读取。
