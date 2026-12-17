@@ -84,6 +84,70 @@ test('vehicle CRUD, normalization, filters, pagination and summaries', async t =
   assert.equal((await api('/vehicles')).meta.total, 0);
 });
 
+test('drivetrain and body type values validate and persist through edits', async t => {
+  const { api } = await fixture(t);
+  for (const [index, drivetrain] of ['FWD', 'RWD', 'AWD', '4WD', 'Unknown'].entries()) {
+    const suffix = String(index + 1).padStart(6, '0');
+    const created = await api('/vehicles', { method: 'POST', data: vehicle({
+      stock_number: `DRV-${index + 1}`,
+      vin: `1HGCM82633A${suffix}`,
+      drivetrain,
+      body_type: 'Hatchback',
+    }) });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.drivetrain, drivetrain);
+    assert.equal(created.data.body_type, 'Hatchback');
+  }
+
+  const edited = await api('/vehicles', { method: 'POST', data: vehicle({
+    stock_number: 'DRV-EDIT',
+    vin: '1HGCM82633A100001',
+    drivetrain: 'AWD',
+    body_type: 'Hatchback',
+  }) });
+  const patched = await api(`/vehicles/${edited.data.id}`, { method: 'PATCH', version: 1, data: { list_price: 9000 } });
+  assert.equal(patched.data.drivetrain, 'AWD');
+  assert.equal(patched.data.body_type, 'Hatchback');
+  const changed = await api(`/vehicles/${edited.data.id}`, { method: 'PATCH', version: 2, data: { drivetrain: '4WD' } });
+  assert.equal(changed.data.drivetrain, '4WD');
+
+  const invalid = await api('/vehicles', { method: 'POST', data: vehicle({
+    stock_number: 'DRV-BAD',
+    vin: '1HGCM82633A100002',
+    drivetrain: 'Front-wheel drive',
+  }) });
+  assert.equal(invalid.status, 422);
+  assert.equal(invalid.error.field_errors.drivetrain, 'Allowed: FWD, RWD, AWD, 4WD, Unknown');
+
+  const defaulted = await api('/vehicles', { method: 'POST', data: vehicle({
+    stock_number: 'DRV-DEFAULT',
+    vin: '1HGCM82633A100003',
+  }) });
+  assert.equal(defaulted.status, 201);
+  assert.equal(defaulted.data.drivetrain, 'Unknown');
+});
+
+test('legacy drivetrain values migrate to the supported labels', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dealer-drivetrain-'));
+  const filename = join(directory, 'dealer.sqlite');
+  let store;
+  try {
+    store = new Store(filename);
+    const now = new Date().toISOString();
+    const insert = store.db.prepare('INSERT INTO vehicles (id, organization_id, data, version, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)');
+    insert.run('mig-known', 'org-1', JSON.stringify({ stock_number: 'MIG-1', year: 2020, make: 'Honda', model: 'Civic', list_price: 10000, status: 'draft', drivetrain: 'Front-wheel drive' }), now, now);
+    insert.run('mig-unknown', 'org-1', JSON.stringify({ stock_number: 'MIG-2', year: 2020, make: 'Honda', model: 'Civic', list_price: 10000, status: 'draft', drivetrain: 'Some unverified value' }), now, now);
+    store.close();
+    store = new Store(filename);
+    const read = id => JSON.parse(store.db.prepare('SELECT data FROM vehicles WHERE id = ?').get(id).data).drivetrain;
+    assert.equal(read('mig-known'), 'FWD');
+    assert.equal(read('mig-unknown'), 'Unknown');
+  } finally {
+    store?.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('validation rejects invalid VINs, prices, years, input types and query values', async t => {
   const { api } = await fixture(t);
   for (const change of [{ vin: 'INVALID' }, { list_price: -1 }, { list_price: 1.001 }, { minimum_price: 99999 }, { mileage: 1.5 }, { year: 1800 }, { year: '2003' }, { acquired_at: '2026-02-30' }, { status: 'unknown' }, { organization_id: 'forged' }]) {

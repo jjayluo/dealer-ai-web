@@ -7,6 +7,7 @@ import { passwordHash } from './passwords.mjs';
 export const ROLES = ['owner', 'manager', 'sales', 'bdc'];
 export const USER_STATUSES = ['invited', 'active', 'disabled'];
 export const TRANSMISSIONS = ['Automatic', 'Manual', 'CVT', 'eCVT', 'Other', 'Unknown'];
+export const DRIVETRAINS = ['FWD', 'RWD', 'AWD', '4WD', 'Unknown'];
 export const CONVERSATION_CHANNELS = ['web', 'email', 'phone', 'sms', 'facebook', 'whatsapp'];
 export const CONVERSATION_STATUSES = ['open', 'closed'];
 const roleRank = { owner: 3, manager: 2, sales: 1, bdc: 1 };
@@ -38,7 +39,7 @@ export const schemas = {
     make: { ...string, required: true }, model: { ...string, required: true }, trim: string,
     status: { ...enumRule('draft', 'available', 'pending', 'reserved', 'in_transit', 'sold'), default: 'available' },
     body_type: string, body_style: string, exterior_color: string, interior_color: string,
-    transmission: { ...enumRule(...TRANSMISSIONS), default: 'Unknown' }, drivetrain: string, fuel_type: string,
+    transmission: { ...enumRule(...TRANSMISSIONS), default: 'Unknown' }, drivetrain: { ...enumRule(...DRIVETRAINS), default: 'Unknown' }, fuel_type: string,
     condition: { ...enumRule('new', 'used', 'certified'), default: 'used' },
     mileage: { type: 'number', integer: true, min: 0, max: 99999999, nullable: true },
     mileage_source: { ...string, nullable: true, max: 40 },
@@ -173,6 +174,29 @@ export class Store {
       WHERE json_extract(data, '$.transmission') IS NULL
          OR json_extract(data, '$.transmission') = ''
          OR json_extract(data, '$.transmission') NOT IN ('Automatic', 'Manual', 'CVT', 'eCVT', 'Other', 'Unknown')`).run();
+    this.db.prepare(`UPDATE vehicles SET data = json_set(data, '$.drivetrain',
+      CASE UPPER(TRIM(COALESCE(json_extract(data, '$.drivetrain'), '')))
+        WHEN 'FWD' THEN 'FWD'
+        WHEN 'FRONT-WHEEL DRIVE' THEN 'FWD'
+        WHEN 'FRONT WHEEL DRIVE' THEN 'FWD'
+        WHEN 'RWD' THEN 'RWD'
+        WHEN 'REAR-WHEEL DRIVE' THEN 'RWD'
+        WHEN 'REAR WHEEL DRIVE' THEN 'RWD'
+        WHEN 'AWD' THEN 'AWD'
+        WHEN 'ALL-WHEEL DRIVE' THEN 'AWD'
+        WHEN 'ALL WHEEL DRIVE' THEN 'AWD'
+        WHEN '4WD' THEN '4WD'
+        WHEN '4-WHEEL DRIVE' THEN '4WD'
+        WHEN '4 WHEEL DRIVE' THEN '4WD'
+        WHEN '4X4' THEN '4WD'
+        WHEN 'FOUR-WHEEL DRIVE' THEN '4WD'
+        WHEN 'FOUR WHEEL DRIVE' THEN '4WD'
+        WHEN 'UNKNOWN' THEN 'Unknown'
+        ELSE 'Unknown'
+      END)
+      WHERE json_extract(data, '$.drivetrain') IS NULL
+         OR json_extract(data, '$.drivetrain') = ''
+         OR json_extract(data, '$.drivetrain') NOT IN ('FWD', 'RWD', 'AWD', '4WD', 'Unknown')`).run();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY,
