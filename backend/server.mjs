@@ -203,7 +203,7 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
             question: context.question.body,
             history: context.history,
             language: typeof input.language === 'string' ? input.language : context.conversation.reply_language,
-            tone: typeof input.tone === 'string' ? input.tone : 'friendly',
+            tone: typeof input.tone === 'string' ? input.tone : 'warm and upbeat',
             objective: typeof input.objective === 'string' ? input.objective : 'answer_question',
           });
           const latest = store.aiContext(suggestionMatch[1], actor);

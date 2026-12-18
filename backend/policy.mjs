@@ -1,7 +1,7 @@
 export const DEALERSHIP = {
   address: '3490 Valley Blvd, San Gabriel, CA',
   hours: 'We open every day from 10 - 6pm.',
-  warranty: 'We may offer an optional three-month dealership warranty for $700 covering the engine, transmission, and battery. Our sales manager can confirm whether it’s available for this vehicle and explain the coverage.',
+  warranty: 'We may be able to offer an optional three-month dealership warranty for $700 covering the engine, transmission, and battery. Our sales manager can confirm whether it’s available for this vehicle and walk you through the coverage—happy to help!',
   cashDiscount: 200,
   otdZip: '91731',
   otdTaxRate: 0.10,
@@ -78,9 +78,9 @@ function mileageReply(facts, testMode) {
 
 function availabilityReply(facts) {
   const status = facts.availability;
-  if (status === 'available') return 'It is currently listed as available; our team can confirm before your visit.';
-  if (status === 'sold') return 'It is currently marked as sold; our team can help you find a similar vehicle.';
-  if (status === 'pending' || status === 'reserved') return `It is currently marked as ${status}; our team can confirm availability before your visit.`;
+  if (status === 'available') return 'Good news — it’s currently listed as available! Our team can confirm it before your visit.';
+  if (status === 'sold') return 'It’s currently marked as sold — sorry about that! Our team can help you find a similar vehicle.';
+  if (status === 'pending' || status === 'reserved') return `It’s currently marked as ${status}, so our team can confirm availability before your visit.`;
   return 'I’ll check availability for you before you make the trip.';
 }
 
@@ -121,19 +121,19 @@ function financingReply(facts, question) {
   const downMatch = question.match(/\$?\s*([\d,]+)\s*(?:down|down payment)/i);
   const down = downMatch ? Number(downMatch[1].replaceAll(',', '')) : null;
   const notes = ['Do not promise approval, a specific APR, term, lease or monthly payment.'];
-  if (!Number.isFinite(price)) return { text: 'Our sales team can review financing options with you; please visit so they can explain what may be available.', notes };
+  if (!Number.isFinite(price)) return { text: 'Our sales team would be happy to review financing options with you—stop by so they can explain what may be available.', notes };
   if (price < DEALERSHIP.financeThreshold) {
-    return { text: 'We generally recommend paying in full, but our sales team can review financing options with you.', notes };
+    return { text: 'We generally recommend paying in full, but our sales team would be happy to review financing options with you!', notes };
   }
   return {
-    text: `We offer financing. Please visit so our sales team can review ${down === null ? 'your down payment options' : `what ${money(down)} down could look like`} and, with your permission, check your credit. We may have options for buyers with low credit or no SSN, subject to lender requirements and approval.`,
+    text: `We offer financing! Stop by so our sales team can walk you through ${down === null ? 'your down payment options' : `what ${money(down)} down could look like`} and, with your permission, check your credit. We may have options for buyers with low credit or no SSN, subject to lender requirements and approval.`,
     notes,
   };
 }
 
 function tradeInReply(question) {
   const trade = /\baccord\b/i.test(question) ? 'your Accord' : 'your vehicle';
-  return `Yes, we take trade-ins. Please bring ${trade} to our dealership so we can take a look and give you an estimate.`;
+  return `Yes, we take trade-ins! Bring ${trade} by and we’d be happy to take a look and give you an estimate.`;
 }
 
 function hybridBatteryReply(facts, question) {
@@ -143,14 +143,14 @@ function hybridBatteryReply(facts, question) {
     return { text: 'The inspection and CARFAX records conflict on the hybrid battery; our sales team should review this before we answer.', notes };
   }
   if (facts.hybrid_battery_status === 'inspected_good') {
-    const text = ['Our mechanic recently inspected the hybrid battery and noted it was in good condition.'];
+    const text = ['Good news—our mechanic recently inspected the hybrid battery and noted it was in good condition.'];
     if (/\breplaced\b/i.test(question)) text.push('I don’t see a battery replacement record; our team can confirm.');
     notes.push('Hybrid battery statement must be backed by the inspection record; verify before sending.');
     return { text: text.join(' '), notes };
   }
   if (facts.hybrid_battery_status === 'replaced') {
     notes.push('Replacement record required before making this claim.');
-    return { text: 'Our records show the hybrid battery was replaced. Our team can review the service record with you.', notes };
+    return { text: 'Good news—our records show the hybrid battery was replaced. Our team can review the service record with you.', notes };
   }
   if (facts.hybrid_battery_status === 'needs_attention') {
     notes.push('Hybrid battery needs attention; sales review required.');
@@ -168,14 +168,14 @@ function smogAcReply(facts, asksSmog, asksAc) {
       notes: ['Resolve the conflicting inspection records before making a claim.'] };
   }
   if (asksSmog) {
-    if (facts.smog_status === 'passed') parts.push('The vehicle passed smog.');
+    if (facts.smog_status === 'passed') parts.push('The vehicle passed smog!');
     else if (facts.smog_status === 'not_passed') { parts.push('The smog check is not passed; our sales team can review it with you.'); notes.push('Smog not passed; sales review required.'); }
     else { parts.push('I don’t have a verified smog record; our team can confirm before you visit.'); notes.push('Smog status is not verified.'); }
     parts.push('If a $100 smog arrangement applies, our sales team can confirm what it covers before quoting it.');
     notes.push('Sales must confirm the $100 smog arrangement coverage before quoting.');
   }
   if (asksAc) {
-    if (facts.ac_status === 'works') parts.push('The A/C blows cold.');
+    if (facts.ac_status === 'works') parts.push('The A/C blows cold!');
     else if (facts.ac_status === 'not_working') { parts.push('The A/C needs attention; our team can review it with you.'); notes.push('A/C issue recorded; sales review required.'); }
     else { parts.push('I don’t have a verified A/C record; our team can confirm it before you visit.'); notes.push('A/C status is not verified.'); }
   }
@@ -188,6 +188,7 @@ function locationTestDriveReply(asksLocation, asksTestDrive, proposedTime) {
   if (asksTestDrive && proposedTime) parts.push(`I’ll ask our team to check ${proposedTime} and confirm the appointment with you.`);
   else if (asksTestDrive) parts.push('Let me know what time works for you, and our sales team can confirm the appointment.');
   parts.push(DEALERSHIP.hours);
+  parts.push('We’d love to see you!');
   return parts.join(' ');
 }
 
@@ -279,12 +280,12 @@ export function policyReply({ vehicleFacts = {}, question = '', history = [], te
   const asksBestPrice = /\b(?:best price|negotiable|discounts?|deal)\b/i.test(q) || (cash && followUp && !asksOtd);
   if (!asksOtd && !asksBestPrice && listedPriceTopic.test(q)) {
     intents.push('listed_price');
-    adds(Number.isFinite(facts.price_usd) ? `The listed price is ${money(facts.price_usd)} before taxes and fees.` : 'Our team will confirm the listed price.');
+    adds(Number.isFinite(facts.price_usd) ? `Thanks for asking! The listed price is ${money(facts.price_usd)} before taxes and fees.` : 'Our team will confirm the listed price.');
   }
 
   if (asksRegistration) {
     intents.push('registration');
-    adds('Our dealership normally handles title and registration. I can ask my manager whether there’s any flexibility for your purchase.');
+    adds('Our dealership normally handles title and registration. I can ask my manager whether there’s any flexibility for your purchase—happy to check!');
   }
   if (asksFinancing) {
     intents.push('financing');
