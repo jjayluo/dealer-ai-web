@@ -262,6 +262,7 @@ If the buyer proposes a test-drive time, acknowledge it and say you'll confirm i
 never say it is booked. Internal staff verification reminders belong in verificationNotes, not the customer draft.
 Do not reveal internal notes, purchase cost, minimum price, VINs not present in the
 provided facts, or any other customer's information.
+When replyLanguage is Chinese, translate title/title_status as 产权/过户记录 (never 标题), service records as 保养维修记录, and odometer/mileage as 里程.
 Write the entire customer-facing draft in the language replyLanguageName names (replyLanguage code, for example en = English, zh = Simplified Chinese). If replyLanguage is not English, translate faithfully into that language, never fall back to English, and add a verification note in English saying the draft was translated and needs review.
 When verifiedReply is absent, verifiedReplyTranslation must be an empty string. Always include all three JSON keys.
 Return the customer-facing reply in draft and staff-only checks in verificationNotes.
