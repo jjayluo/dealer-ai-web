@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { estimateOutTheDoor, policyReply } from '../policy.mjs';
-import { buildVehicleFacts, generateReply } from '../ai.mjs';
+import { buildVehicleFacts, fallbackReply, generateReply, resolveReplyLanguage } from '../ai.mjs';
 
 const baseFacts = (overrides = {}) => ({
   vin: 'JTDKN3DU7D5683039',
@@ -155,6 +155,9 @@ test('policy replies cover warranty, location, best price and fall back for othe
   const warranty = policyReply({ vehicleFacts: baseFacts(), question: 'Does it come with a warranty?' });
   assert.match(warranty.draft, /optional three-month dealership warranty for \$700/i);
   assert.match(warranty.draft, /engine, transmission, and battery/i);
+  const warrantyZh = policyReply({ vehicleFacts: baseFacts(), question: '这辆车有保修吗？' });
+  assert.match(warrantyZh.draft, /optional three-month dealership warranty for \$700/i);
+  assert.deepEqual(warrantyZh.intents, ['warranty']);
 
   const location = policyReply({ vehicleFacts: baseFacts(), question: 'Where are you located? Can I come in for a test drive?' });
   assert.match(location.draft, /3490 Valley Blvd, San Gabriel, CA/);
@@ -169,6 +172,22 @@ test('policy replies cover warranty, location, best price and fall back for othe
   assert.match(cash.draft, /\$200 off/i);
 
   assert.equal(policyReply({ vehicleFacts: baseFacts(), question: 'Do you have any photos of the interior?' }), null);
+});
+
+test('policy replies understand common Chinese questions', () => {
+  const ask = (question, facts = {}) => policyReply({ vehicleFacts: baseFacts(facts), question });
+  assert.match(ask('这辆车多少钱？').draft, /listed price is \$10,000/);
+  assert.match(ask('可以贷款吗？').draft, /We offer financing/);
+  assert.match(ask('跑了多少公里？').draft, /163,099 miles/);
+  assert.match(ask('有没有事故和维修记录？').draft, /does not report any accidents/i);
+  assert.match(ask('尾气和空调怎么样？').draft, /verified smog record/i);
+  assert.match(ask('混动电池检查过吗？').draft, /recently inspected the hybrid battery/i);
+  assert.match(ask('这辆车还在吗？').draft, /listed as available/);
+  assert.match(ask('你们地址在哪里？可以试驾吗？').draft, /3490 Valley Blvd/);
+  assert.match(ask('可以置换吗？').draft, /trade-ins/i);
+  assert.match(ask('可以自己上牌吗？').draft, /handles title and registration/i);
+  assert.match(ask('能便宜点吗？').draft, /a little room on price/i);
+  assert.match(ask('车架号是多少？').draft, /JTDKN3DU7D5683039/);
 });
 
 test('vehicle facts include the CARFAX history and gate test-only mileage by environment', async () => {
@@ -253,14 +272,16 @@ test('provider drafts preserve verified terms and reject unsupported claims befo
   });
   const facts = baseFacts({ price_usd: 7720, availability: 'reserved' });
   for (const prose of ['It’s listed at 163,099 miles.', 'The odometer is listed at 262,480 km.',
-    'It is currently reserved.', 'The records show scheduled maintenance.', 'Maintenance is scheduled for Saturday.', 'The appointment is not yet confirmed.']) {
+    'It is currently reserved.', 'The records show scheduled maintenance.', 'Maintenance is scheduled for Saturday.', 'The appointment is not yet confirmed.',
+    '它跑了 163,099 英里，车况不错。', '我可以帮您确认预约时间。']) {
     draft = prose;
     const response = await generateReply({ vehicleFacts: facts, question: 'How many miles?' });
     assert.equal(response.draft, prose);
     assert.equal(response.provider, 'openai');
   }
   for (const prose of ['It is listed at 7,720.', 'It is listed at 163,099 miles and priced at $7,720.',
-    'It’s reserved for you.', 'We scheduled your appointment.', 'Your test drive is booked.']) {
+    'It’s reserved for you.', 'We scheduled your appointment.', 'Your test drive is booked.',
+    '这台车卖七百美元。', '这车只要一万美元。', '我给您预约好了。', '预约时间已经确认了。']) {
     draft = prose;
     assert.match((await generateReply({ vehicleFacts: facts, question: 'How many miles?' })).warning, /withheld/);
   }
@@ -358,4 +379,68 @@ test('provider finish reasons distinguish truncation, malformed JSON and other s
   replies = [{ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }];
   assert.match((await generateReply(input)).warning, /stopped/);
   assert.equal(requests.length, 1);
+});
+
+
+test('customer-facing drafts speak in the first person instead of handing off to staff', () => {
+  const noReport = policyReply({ vehicleFacts: baseFacts({ report_available: false, title_status: null }), question: 'Has the car had any accidents?' });
+  assert.match(noReport.draft, /I’ll check the vehicle history for you/i);
+  assert.doesNotMatch(noReport.draft, /our team|sales team|staff/i);
+  const unknownMiles = policyReply({ vehicleFacts: baseFacts({ mileage: null, mileage_reported_at: null }), question: 'How many miles?' });
+  assert.doesNotMatch(unknownMiles.draft, /our team|sales team|staff/i);
+  assert.match(unknownMiles.draft, /I’ll check the odometer/i);
+  const sold = policyReply({ vehicleFacts: baseFacts({ availability: 'sold' }), question: 'Is it still available?' });
+  assert.doesNotMatch(sold.draft, /our team|sales team|staff/i);
+  const local = fallbackReply({ vehicleFacts: baseFacts({ report_available: false, history_summary: null }), question: 'Does it have any accident history?' });
+  assert.match(local.draft, /I’ll check it for you/i);
+  assert.doesNotMatch(local.draft, /our team|sales team|staff/i);
+});
+
+test('Chinese customer messages reply in Chinese and translate approved answers faithfully', async t => {
+  assert.equal(resolveReplyLanguage({ question: '这辆车还有吗？', language: 'en' }), 'zh');
+  assert.equal(resolveReplyLanguage({ question: 'Is it available?', language: 'en' }), 'en');
+  assert.equal(resolveReplyLanguage({ question: '这辆车还有吗？', language: 'es' }), 'es');
+
+  const config = { AI_PROVIDER: 'openai', AI_API_STYLE: 'chat', AI_API_KEY: 'test-fixture', AI_MODEL: 'fixture' };
+  for (const [key, value] of Object.entries(config)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const requests = [];
+  let responsePayload = {};
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(responsePayload) } }] });
+  });
+  const question = '这车可以试驾吗？';
+  const translation = '您哪天什么时间方便过来？我可以帮您确认预约。我们每天上午10点到下午6点营业，欢迎您来看看！';
+  responsePayload = {
+    draft: '[[verified_reply]]\n还有什么想了解的吗？',
+    verificationNotes: ['Draft translated to Simplified Chinese; review before sending.'],
+    verifiedReplyTranslation: translation,
+  };
+  const reply = await generateReply({ vehicleFacts: baseFacts(), question, language: 'en' });
+  assert.equal(reply.language, 'zh');
+  assert.match(requests[0].messages[0].content, /never fall back to English/);
+  const sent = JSON.parse(requests[0].messages[1].content);
+  assert.equal(sent.replyLanguage, 'zh');
+  assert.equal(sent.replyLanguageName, 'Simplified Chinese');
+  assert.match(reply.draft, /我可以帮您确认预约/);
+  assert.equal(reply.draft.includes('[[verified_reply]]'), false);
+  assert.match(reply.draft, /还有什么想了解的吗/);
+  assert.ok(reply.verification_notes.some(note => /translated to Simplified Chinese/i.test(note)));
+
+  responsePayload = { draft: '[[verified_reply]]\n好的！', verificationNotes: [] };
+  const missing = await generateReply({ vehicleFacts: baseFacts(), question, language: 'en' });
+  assert.match(missing.warning, /did not translate/i);
+
+  responsePayload = {
+    draft: '[[verified_reply]]\n想约个时间来看看吗？',
+    verificationNotes: [],
+    verifiedReplyTranslation: '我随时可以帮您确认预约。',
+  };
+  const altered = await generateReply({ vehicleFacts: baseFacts(), question, language: 'en' });
+  assert.match(altered.warning, /approved figure/i);
 });
