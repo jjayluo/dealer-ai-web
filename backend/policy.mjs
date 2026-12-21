@@ -1,7 +1,7 @@
 export const DEALERSHIP = {
   address: '3490 Valley Blvd, San Gabriel, CA',
   hours: 'We open every day from 10 - 6pm.',
-  warranty: 'We may be able to offer an optional three-month dealership warranty for $700 covering the engine, transmission, and battery. Our sales manager can confirm whether it’s available for this vehicle and walk you through the coverage—happy to help!',
+  warranty: 'We may be able to offer an optional three-month dealership warranty for $700 covering the engine, transmission, and battery. I’ll check with my sales manager whether it’s available for this vehicle and walk you through the coverage—happy to help!',
   cashDiscount: 200,
   otdZip: '91731',
   otdTaxRate: 0.10,
@@ -46,7 +46,7 @@ function mileageReply(facts, testMode) {
   const notes = [];
   if (facts.mileage_conflict) {
     notes.push('Mileage records conflict or need verification.');
-    return { text: 'The mileage records need verification; our team can check the odometer before your visit.', notes };
+    return { text: 'The mileage records need verification; I’ll check the odometer for you before your visit.', notes };
   }
   const source = facts.mileage_source?.trim();
   const reading = source?.toUpperCase() === 'CARFAX' ? 'The last mileage reported on CARFAX' : 'The mileage on record';
@@ -67,20 +67,20 @@ function mileageReply(facts, testMode) {
     notes.push('Staff must confirm the current odometer; the recorded mileage may have changed.');
     return {
       text: reported
-        ? `${reading} was ${miles(facts.mileage)} miles as of ${reported}. Our team can confirm the current reading before your visit.`
-        : `${reading} was ${miles(facts.mileage)} miles; the reading date is not reported. Our team can confirm the current reading before your visit.`,
+        ? `${reading} was ${miles(facts.mileage)} miles as of ${reported}. I’ll confirm the current reading before your visit.`
+        : `${reading} was ${miles(facts.mileage)} miles; the reading date is not reported. I’ll confirm the current reading before your visit.`,
       notes,
     };
   }
   notes.push('No verified mileage reading is on file.');
-  return { text: 'I don’t have a verified current mileage reading; our team can check the odometer before your visit.', notes };
+  return { text: 'I don’t have a verified current mileage reading; I’ll check the odometer for you before your visit.', notes };
 }
 
 function availabilityReply(facts) {
   const status = facts.availability;
-  if (status === 'available') return 'Good news — it’s currently listed as available! Our team can confirm it before your visit.';
-  if (status === 'sold') return 'It’s currently marked as sold — sorry about that! Our team can help you find a similar vehicle.';
-  if (status === 'pending' || status === 'reserved') return `It’s currently marked as ${status}, so our team can confirm availability before your visit.`;
+  if (status === 'available') return 'Good news — it’s currently listed as available! I’ll confirm it for you before your visit.';
+  if (status === 'sold') return 'It’s currently marked as sold — sorry about that! I can help you find a similar vehicle.';
+  if (status === 'pending' || status === 'reserved') return `It’s currently marked as ${status}, so I’ll confirm availability before your visit.`;
   return 'I’ll check availability for you before you make the trip.';
 }
 
@@ -88,7 +88,7 @@ function accidentAndTitleReply(facts) {
   const parts = [];
   const notes = [];
   if (facts.report_available) {
-    parts.push('I can have our team send you the CARFAX report on file.');
+    parts.push('I can send you the CARFAX report on file.');
     if (facts.accident_count !== null && facts.accident_count !== undefined && Number.isFinite(Number(facts.accident_count))) {
       if (Number(facts.accident_count) === 0) {
         parts.push('The CARFAX report does not report any accidents.');
@@ -97,20 +97,20 @@ function accidentAndTitleReply(facts) {
         parts.push(`The CARFAX report shows: ${summary}.`);
       }
     } else {
-      parts.push('Our team can review the accident history in the CARFAX report with you.');
+      parts.push('I can review the accident history in the CARFAX report with you.');
       notes.push('Accident count is not structured; review the report before making a claim.');
     }
     notes.push('Accident history is based on the CARFAX report on file; do not claim independently verified history.');
   } else {
-    parts.push('We don’t have a CARFAX report on file; our team can check the vehicle history.');
+    parts.push('We don’t have a CARFAX report on file, but I’ll check the vehicle history for you.');
     notes.push('No CARFAX report on file; do not claim accident-free or clean-title status.');
   }
   if (facts.title_status) {
     if (/no title problems|no problem|clean/i.test(facts.title_status)) {
       parts.push(facts.report_available ? 'The CARFAX report shows no title problems.' : `Our title records show: ${facts.title_status}.`);
-    } else parts.push(`The title record shows: ${facts.title_status}. Our team can review it with you.`);
+    } else parts.push(`The title record shows: ${facts.title_status}. I can review it with you.`);
   } else {
-    parts.push('I can’t verify the title status from our records; our team can check it.');
+    parts.push('I can’t verify the title status from our records; I’ll check it for you.');
   }
   notes.push('Title status is separate from accident history; review both before replying.');
   return { text: parts.join(' '), notes };
@@ -121,12 +121,12 @@ function financingReply(facts, question) {
   const downMatch = question.match(/\$?\s*([\d,]+)\s*(?:down|down payment)/i);
   const down = downMatch ? Number(downMatch[1].replaceAll(',', '')) : null;
   const notes = ['Do not promise approval, a specific APR, term, lease or monthly payment.'];
-  if (!Number.isFinite(price)) return { text: 'Our sales team would be happy to review financing options with you—stop by so they can explain what may be available.', notes };
+  if (!Number.isFinite(price)) return { text: 'I’d be happy to review financing options with you—stop by so I can explain what may be available.', notes };
   if (price < DEALERSHIP.financeThreshold) {
-    return { text: 'We generally recommend paying in full, but our sales team would be happy to review financing options with you!', notes };
+    return { text: 'We generally recommend paying in full, but I’d be happy to review financing options with you!', notes };
   }
   return {
-    text: `We offer financing! Stop by so our sales team can walk you through ${down === null ? 'your down payment options' : `what ${money(down)} down could look like`} and, with your permission, check your credit. We may have options for buyers with low credit or no SSN, subject to lender requirements and approval.`,
+    text: `We offer financing! Stop by so I can walk you through ${down === null ? 'your down payment options' : `what ${money(down)} down could look like`} and, with your permission, check your credit. We may have options for buyers with low credit or no SSN, subject to lender requirements and approval.`,
     notes,
   };
 }
@@ -140,44 +140,44 @@ function hybridBatteryReply(facts, question) {
   const notes = [];
   if (facts.inspection_conflict) {
     notes.push('Inspection and CARFAX records conflict; sales must review.');
-    return { text: 'The inspection and CARFAX records conflict on the hybrid battery; our sales team should review this before we answer.', notes };
+    return { text: 'The inspection and CARFAX records conflict on the hybrid battery; I’ll check with my sales manager before I give you an answer.', notes };
   }
   if (facts.hybrid_battery_status === 'inspected_good') {
     const text = ['Good news—our mechanic recently inspected the hybrid battery and noted it was in good condition.'];
-    if (/\breplaced\b/i.test(question)) text.push('I don’t see a battery replacement record; our team can confirm.');
+    if (/\breplaced\b/i.test(question)) text.push('I don’t see a battery replacement record; I’ll check for you.');
     notes.push('Hybrid battery statement must be backed by the inspection record; verify before sending.');
     return { text: text.join(' '), notes };
   }
   if (facts.hybrid_battery_status === 'replaced') {
     notes.push('Replacement record required before making this claim.');
-    return { text: 'Good news—our records show the hybrid battery was replaced. Our team can review the service record with you.', notes };
+    return { text: 'Good news—our records show the hybrid battery was replaced. I can review the service record with you.', notes };
   }
   if (facts.hybrid_battery_status === 'needs_attention') {
     notes.push('Hybrid battery needs attention; sales review required.');
-    return { text: 'The hybrid battery needs attention; our sales team can review the details with you before a visit.', notes };
+    return { text: 'The hybrid battery needs attention; I can go over the details with you before a visit.', notes };
   }
   notes.push('No verified hybrid battery inspection or replacement record on file.');
-  return { text: 'I don’t have a verified hybrid battery inspection or replacement record; our team can check it before you visit.', notes };
+  return { text: 'I don’t have a verified hybrid battery inspection or replacement record; I’ll check it for you before you visit.', notes };
 }
 
 function smogAcReply(facts, asksSmog, asksAc) {
   const parts = [];
   const notes = [];
   if (facts.inspection_conflict) {
-    return { text: 'The inspection records conflict. Our team will need to verify the inspection results before answering.',
+    return { text: 'The inspection records conflict. I’ll verify the inspection results before I answer.',
       notes: ['Resolve the conflicting inspection records before making a claim.'] };
   }
   if (asksSmog) {
     if (facts.smog_status === 'passed') parts.push('The vehicle passed smog!');
-    else if (facts.smog_status === 'not_passed') { parts.push('The smog check is not passed; our sales team can review it with you.'); notes.push('Smog not passed; sales review required.'); }
-    else { parts.push('I don’t have a verified smog record; our team can confirm before you visit.'); notes.push('Smog status is not verified.'); }
-    parts.push('If a $100 smog arrangement applies, our sales team can confirm what it covers before quoting it.');
+    else if (facts.smog_status === 'not_passed') { parts.push('The smog check is not passed; I can review it with you.'); notes.push('Smog not passed; sales review required.'); }
+    else { parts.push('I don’t have a verified smog record; I’ll confirm it for you before you visit.'); notes.push('Smog status is not verified.'); }
+    parts.push('If a $100 smog arrangement applies, I’ll confirm what it covers before quoting it.');
     notes.push('Sales must confirm the $100 smog arrangement coverage before quoting.');
   }
   if (asksAc) {
     if (facts.ac_status === 'works') parts.push('The A/C blows cold!');
-    else if (facts.ac_status === 'not_working') { parts.push('The A/C needs attention; our team can review it with you.'); notes.push('A/C issue recorded; sales review required.'); }
-    else { parts.push('I don’t have a verified A/C record; our team can confirm it before you visit.'); notes.push('A/C status is not verified.'); }
+    else if (facts.ac_status === 'not_working') { parts.push('The A/C needs attention; I can review it with you.'); notes.push('A/C issue recorded; sales review required.'); }
+    else { parts.push('I don’t have a verified A/C record; I’ll confirm it for you before you visit.'); notes.push('A/C status is not verified.'); }
   }
   return { text: parts.join(' '), notes };
 }
@@ -185,8 +185,8 @@ function smogAcReply(facts, asksSmog, asksAc) {
 function locationTestDriveReply(asksLocation, asksTestDrive, proposedTime) {
   const parts = [];
   if (asksLocation) parts.push(`We’re at ${DEALERSHIP.address}.`);
-  if (asksTestDrive && proposedTime) parts.push(`I’ll ask our team to check ${proposedTime} and confirm the appointment with you.`);
-  else if (asksTestDrive) parts.push('Let me know what time works for you, and our sales team can confirm the appointment.');
+  if (asksTestDrive && proposedTime) parts.push(`I’ll check ${proposedTime} and confirm the appointment with you.`);
+  else if (asksTestDrive) parts.push('Let me know what time works for you, and I can confirm the appointment.');
   parts.push(DEALERSHIP.hours);
   parts.push('We’d love to see you!');
   return parts.join(' ');
@@ -195,7 +195,7 @@ function locationTestDriveReply(asksLocation, asksTestDrive, proposedTime) {
 function bestPriceReply(cash) {
   const parts = ['There may be a little room on price. Come take a look at the car, and I’ll definitely give you my best price.'];
   if (cash) parts.push(`If you pay cash, we can offer ${money(DEALERSHIP.cashDiscount)} off. Anything beyond that would need sales approval.`);
-  else parts.push('Any discount beyond the approved cash offer goes to our sales team.');
+  else parts.push('I’ll check with my sales manager about any discount beyond the approved cash offer.');
   return parts.join(' ');
 }
 
@@ -219,13 +219,13 @@ function quoteZip(text) {
 
 function otdReply(facts, cash, zip) {
   if (zip !== DEALERSHIP.otdZip) return {
-    text: `Our sales team will need to verify taxes and fees for ZIP ${zip} before quoting an out-the-door total.`,
+    text: `I’ll verify taxes and fees for ZIP ${zip} before quoting an out-the-door total.`,
     notes: [`No approved estimate for ZIP ${zip}.`],
   };
   const notes = ['Test-only estimate; this is not a binding quote. Sales must confirm final rates and fees.'];
   const price = facts.price_usd === null || facts.price_usd === undefined || facts.price_usd === '' ? null : Number(facts.price_usd);
   if (!Number.isFinite(price)) {
-    return { text: 'I’ll have our sales team prepare an itemized out-the-door estimate for ZIP 91731; final rates and fees must be confirmed.', notes };
+    return { text: 'I’ll prepare an itemized out-the-door estimate for ZIP 91731; final rates and fees must be confirmed.', notes };
   }
   const estimate = estimateOutTheDoor({ price, cashDiscount: cash ? DEALERSHIP.cashDiscount : 0, zip });
   const lines = [
@@ -238,7 +238,7 @@ function otdReply(facts, cash, zip) {
     `Title: ${money(estimate.title)}`,
     `Registration: ${money(estimate.registration)}`,
     `Estimated out-the-door total: ${money(estimate.total)}`,
-    'This is a test estimate only. Final rates and fees must be confirmed by our sales team.',
+    'This is a test estimate only. I’ll confirm final rates and fees before this is final.',
   );
   return { text: lines.join('\n'), notes, estimate };
 }
@@ -280,7 +280,7 @@ export function policyReply({ vehicleFacts = {}, question = '', history = [], te
   const asksBestPrice = /\b(?:best price|negotiable|discounts?|deal)\b/i.test(q) || (cash && followUp && !asksOtd);
   if (!asksOtd && !asksBestPrice && listedPriceTopic.test(q)) {
     intents.push('listed_price');
-    adds(Number.isFinite(facts.price_usd) ? `Thanks for asking! The listed price is ${money(facts.price_usd)} before taxes and fees.` : 'Our team will confirm the listed price.');
+    adds(Number.isFinite(facts.price_usd) ? `Thanks for asking! The listed price is ${money(facts.price_usd)} before taxes and fees.` : 'I’ll confirm the listed price for you.');
   }
 
   if (asksRegistration) {
@@ -342,7 +342,7 @@ export function policyReply({ vehicleFacts = {}, question = '', history = [], te
   const asksMiles = /(mile|miles|mileage|odometer)/i.test(q);
   if (asksVin || asksMiles) {
     intents.push('vin_mileage');
-    if (asksVin) adds(facts.vin ? `The VIN on file is ${facts.vin}.` : 'I don’t have a VIN on file; our team can confirm it.');
+    if (asksVin) adds(facts.vin ? `The VIN on file is ${facts.vin}.` : 'I don’t have a VIN on file; I’ll confirm it for you.');
     if (asksMiles) {
       const result = mileageReply(facts, testMode);
       adds(result.text); addNotes(result.notes);
