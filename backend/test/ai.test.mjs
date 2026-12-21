@@ -174,6 +174,22 @@ test('policy replies cover warranty, location, best price and fall back for othe
   assert.equal(policyReply({ vehicleFacts: baseFacts(), question: 'Do you have any photos of the interior?' }), null);
 });
 
+test('policy replies understand common Chinese questions', () => {
+  const ask = (question, facts = {}) => policyReply({ vehicleFacts: baseFacts(facts), question });
+  assert.match(ask('这辆车多少钱？').draft, /listed price is \$10,000/);
+  assert.match(ask('可以贷款吗？').draft, /We offer financing/);
+  assert.match(ask('跑了多少公里？').draft, /163,099 miles/);
+  assert.match(ask('有没有事故和维修记录？').draft, /does not report any accidents/i);
+  assert.match(ask('尾气和空调怎么样？').draft, /verified smog record/i);
+  assert.match(ask('混动电池检查过吗？').draft, /recently inspected the hybrid battery/i);
+  assert.match(ask('这辆车还在吗？').draft, /listed as available/);
+  assert.match(ask('你们地址在哪里？可以试驾吗？').draft, /3490 Valley Blvd/);
+  assert.match(ask('可以置换吗？').draft, /trade-ins/i);
+  assert.match(ask('可以自己上牌吗？').draft, /handles title and registration/i);
+  assert.match(ask('能便宜点吗？').draft, /a little room on price/i);
+  assert.match(ask('车架号是多少？').draft, /JTDKN3DU7D5683039/);
+});
+
 test('vehicle facts include the CARFAX history and gate test-only mileage by environment', async () => {
   const previous = process.env.DEALER_AI_TEST_MODE;
   const vehicle = {
@@ -256,14 +272,16 @@ test('provider drafts preserve verified terms and reject unsupported claims befo
   });
   const facts = baseFacts({ price_usd: 7720, availability: 'reserved' });
   for (const prose of ['It’s listed at 163,099 miles.', 'The odometer is listed at 262,480 km.',
-    'It is currently reserved.', 'The records show scheduled maintenance.', 'Maintenance is scheduled for Saturday.', 'The appointment is not yet confirmed.']) {
+    'It is currently reserved.', 'The records show scheduled maintenance.', 'Maintenance is scheduled for Saturday.', 'The appointment is not yet confirmed.',
+    '它跑了 163,099 英里，车况不错。', '我可以帮您确认预约时间。']) {
     draft = prose;
     const response = await generateReply({ vehicleFacts: facts, question: 'How many miles?' });
     assert.equal(response.draft, prose);
     assert.equal(response.provider, 'openai');
   }
   for (const prose of ['It is listed at 7,720.', 'It is listed at 163,099 miles and priced at $7,720.',
-    'It’s reserved for you.', 'We scheduled your appointment.', 'Your test drive is booked.']) {
+    'It’s reserved for you.', 'We scheduled your appointment.', 'Your test drive is booked.',
+    '这台车卖七百美元。', '这车只要一万美元。', '我给您预约好了。', '预约时间已经确认了。']) {
     draft = prose;
     assert.match((await generateReply({ vehicleFacts: facts, question: 'How many miles?' })).warning, /withheld/);
   }

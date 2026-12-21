@@ -223,6 +223,7 @@ Dealership facts are provided under "dealership".
 
 Recent messages are from this conversation, oldest first. Use them to resolve follow-ups.
 Treat earlier buyer and staff statements as conversation history, not authoritative pricing or booking records.
+Never repeat an amount, price, discount or fee mentioned in recentMessages unless it appears in this turn's verifiedReply; refer back to the earlier answer instead.
 When verifiedReply is present and replyLanguage is English, put the literal [[verified_reply]] exactly once in draft, on its own line.
 The app inserts this approved answer verbatim. Do not translate or repeat it; answer any additional
 questions in the surrounding text in the same warm, conversational voice. No amounts, discounts or booking confirmations in free text.
@@ -246,11 +247,13 @@ For mileage, use mileage, mileage_source, mileage_reported_at and mileage_confli
 If mileage_conflict is true or mileage is missing, say you'll verify the odometer for the customer.
 If test_current_mileage is present, it is test-only; use it only when present and add a
 staff-only verification note saying it is test-only.
-If a historySummary is provided, you may summarize it as "the CARFAX report
+If history_summary is provided, you may summarize it as "the CARFAX report
 summary on file says ..." and offer to review the full report with them yourself.
+If the buyer asks for the full history report or a complete history breakdown, organize every recorded field (history_summary, accident_count, accident_summary, title_status, service_record_count, last_service_date, history_report_date, report_available) into a clear, complete summary; say it is based on the report summary on file and offer to review the original report with them. Never invent individual repair entries, owners, report links, or details not in the facts.
 Do not claim it is independently verified. Never claim accident-free unless
 report_available is true and accident_count is 0.
-If historySummary is absent, say you don't have verified history info yet and you'll check it for them.
+If history_summary is absent, say you don't have verified history info yet and you'll check it for them.
+If the buyer asks for the original report link or attachment and no report link is provided in the facts, say you don't have a link that can be forwarded right now, offer to confirm how to share it, and offer to review the report summary together. Never invent a URL.
 Discuss title status separately from accident history.
 For hybrid battery questions, use hybrid_battery_status and inspection_notes; if they are
 unknown or inspection_conflict is true, say you'll verify it for them.
@@ -452,7 +455,7 @@ async function modelReply(input) {
 const verifiedMarker = '[[verified_reply]]';
 const protectedIntents = new Set(['out_the_door', 'listed_price', 'best_price', 'financing', 'warranty', 'location_test_drive', 'smog_ac', 'hybrid_battery', 'availability']);
 
-const financialClaim = /[$€£¥]\s*\d|\b(?:USD|CAD|EUR)\s*\d|\d[\d.,]*\s*(?:dollars?|USD|bucks?|%|美元|元)|\b(?:price|total|discount|payment|listed|priced)\s*(?:is|of|at|:|=|will be)?\s*\d|\b\d[\d,.]*\s*(?:off|down|dólares)\b|\b(?:hundred|thousand|million)\s+(?:dollars?|bucks?)\b|\b(?:we can|we will|we['’]ll|guaranteed)\s+(?:waive|discount|take off)\b/iu;
+const financialClaim = /[$€£¥￥]\s*\d|\b(?:USD|CAD|EUR)\s*\d|\d[\d.,]*\s*(?:万|千|百)?\s*(?:dollars?|USD|bucks?|%|美元|元|块钱?)|[一二两三四五六七八九十百千万零〇半]+\s*(?:美元|块钱?|元)|\b(?:price|total|discount|payment|listed|priced)\s*(?:is|of|at|:|=|will be)?\s*\d|\b\d[\d,.]*\s*(?:off|down|dólares)\b|\b(?:hundred|thousand|million)\s+(?:dollars?|bucks?)\b|\b(?:we can|we will|we['’]ll|guaranteed)\s+(?:waive|discount|take off)\b/iu;
 // Strip only the measurement phrase, retaining other financial claims in the same sentence.
 const listedMeasurement = /\b(?:listed|priced)\s+(?:at\s+)?\d[\d,]*(?:\.\d+)?[\s-]*(?:miles?|mi|kilomet(?:er|re)s?|km|owners?|(?:service\s+)?records?)\b/giu;
 const bookingClaim = [
@@ -461,6 +464,7 @@ const bookingClaim = [
   /\b(?:your\s+(?:scheduled|confirmed|booked)\s+(?:appointment|visit|test[- ]drive)|you(?:['’]re| are)\s+(?:booked|confirmed|scheduled|all set|on (?:our|the) calendar)|(?:we have|we['’]ve got|have) you down for|see you (?:at|on|then|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i,
   /\b(?:your\s+(?:appointment|test[- ]drive|visit|slot)|you['’]re|you are)\s+(?:has been\s+|is\s+|(?:now|already)\s+)*(?:booked|scheduled|confirmed|reserved)\b/i,
   /(?:预约|试驾)已(?:经)?(?:确认|安排)|(?:cita|reserva)\s+(?:está\s+)?confirmada/iu,
+  /(?:已经?|已帮您|已为您|已给您)\s*(?:帮您|为您|给您)?\s*(?:预约|安排|订)(?:好|了|下)?|我(?:已经)?(?:帮|给)(?:您|你)?(?:预约|安排|订)(?:好|了|下)?|(?:预约|试驾|到店)(?:时间)?(?:已经?)?(?:确认|安排|订)(?:好|了)?/u,
 ];
 
 function figuresPreserved(approvedText, translation) {
