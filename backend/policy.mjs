@@ -272,7 +272,7 @@ export function policyReply({ vehicleFacts = {}, question = '', history = [], te
   const asksHybrid = /hybrid battery/i.test(q);
   const asksSmog = /smog/i.test(q);
   const asksAc = /(a\/c|air condition|air conditioning)/i.test(q);
-  const asksWarranty = /warranty/i.test(q);
+  const asksWarranty = /(warranty|保修|质保)/i.test(q);
   const asksLocation = /(where|located|location|address)/i.test(q);
   const time = question.match(slotPattern)?.[0];
   const asksTestDrive = visitTopic.test(q) || (time && visitTopic.test(previousTopic?.body || ''));

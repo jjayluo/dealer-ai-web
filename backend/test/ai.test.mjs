@@ -155,6 +155,9 @@ test('policy replies cover warranty, location, best price and fall back for othe
   const warranty = policyReply({ vehicleFacts: baseFacts(), question: 'Does it come with a warranty?' });
   assert.match(warranty.draft, /optional three-month dealership warranty for \$700/i);
   assert.match(warranty.draft, /engine, transmission, and battery/i);
+  const warrantyZh = policyReply({ vehicleFacts: baseFacts(), question: '这辆车有保修吗？' });
+  assert.match(warrantyZh.draft, /optional three-month dealership warranty for \$700/i);
+  assert.deepEqual(warrantyZh.intents, ['warranty']);
 
   const location = policyReply({ vehicleFacts: baseFacts(), question: 'Where are you located? Can I come in for a test drive?' });
   assert.match(location.draft, /3490 Valley Blvd, San Gabriel, CA/);

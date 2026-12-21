@@ -350,7 +350,7 @@ function readModelOutput(data, apiStyle) {
 async function openaiReply({ vehicleFacts, question, history = [], verifiedReply, language = 'en', tone = 'warm and upbeat', objective = 'answer_question' }, retryKind) {
   const { apiKey, model, baseUrl, apiStyle } = aiConfig();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
     const endpoint = apiStyle === 'anthropic'
       ? `${baseUrl}/v1/messages`
