@@ -9,12 +9,23 @@ import { Auth } from './auth.mjs';
 import { seed } from './seed.mjs';
 import { seedSampleData } from './sample-data.mjs';
 import { listRecords } from './query.mjs';
-import { buildVehicleFacts, generateReply } from './ai.mjs';
-import { DEALERSHIP, estimateOutTheDoor } from './policy.mjs';
+import { DEALERSHIP, OUT_THE_DOOR_ZIP, estimateOutTheDoor, isSupportedOtdZip } from './policy.mjs';
+import { createConversationRoutes } from './routes-conversations.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(directory, '..');
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const PUBLIC_APP_ASSETS = new Set([
+  '/app/app.js',
+  '/app/app.css',
+  '/app/chat.css',
+  '/app/customer-chat.js',
+  '/app/app-core.js',
+  '/app/app-public.js',
+  '/app/app-crm.js',
+  '/app/app-conversations.js',
+  '/app/app-users.js',
+]);
 async function body(req, max = 65536) {
   const chunks = []; let length = 0;
   for await (const chunk of req) {
@@ -29,23 +40,25 @@ async function jsonBody(req) {
   const bytes = await body(req);
   try { return JSON.parse(bytes.toString('utf8')); } catch { throw new ApiError(400, 'INVALID_JSON', 'Malformed JSON'); }
 }
+const methodNotAllowed = () => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint'); };
+const badMultipart = message => { throw new ApiError(400, 'INVALID_MULTIPART', message); };
 async function photoBody(req) {
   const contentType = req.headers['content-type'] || '';
   const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))$/i.exec(contentType);
   if (!match) throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use multipart/form-data with a file field');
   const boundary = match[1] || match[2];
-  if (boundary.length > 200) throw new ApiError(400, 'INVALID_MULTIPART', 'Invalid boundary');
+  if (boundary.length > 200) badMultipart('Invalid boundary');
   const bytes = await body(req, 10 * 1024 * 1024 + 4096);
   const marker = Buffer.from(`--${boundary}`);
-  if (!bytes.subarray(0, marker.length).equals(marker)) throw new ApiError(400, 'INVALID_MULTIPART', 'Invalid multipart body');
+  if (!bytes.subarray(0, marker.length).equals(marker)) badMultipart('Invalid multipart body');
   let position = marker.length; let file, primary = false;
   while (bytes.subarray(position, position + 2).toString() !== '--') {
-    if (bytes.subarray(position, position + 2).toString() !== '\r\n') throw new ApiError(400, 'INVALID_MULTIPART', 'Invalid multipart separator');
+    if (bytes.subarray(position, position + 2).toString() !== '\r\n') badMultipart('Invalid multipart separator');
     const headerEnd = bytes.indexOf('\r\n\r\n', position);
-    if (headerEnd < 0 || headerEnd - position > 4096) throw new ApiError(400, 'INVALID_MULTIPART', 'Invalid multipart headers');
+    if (headerEnd < 0 || headerEnd - position > 4096) badMultipart('Invalid multipart headers');
     const header = bytes.subarray(position + 2, headerEnd).toString('utf8');
     const end = bytes.indexOf(Buffer.from(`\r\n--${boundary}`), headerEnd + 4);
-    if (end < 0) throw new ApiError(400, 'INVALID_MULTIPART', 'Unterminated multipart body');
+    if (end < 0) badMultipart('Unterminated multipart body');
     if (/content-disposition: form-data;[^\r\n]*\bname="file"/i.test(header)) {
       if (file) throw new ApiError(422, 'VALIDATION_ERROR', 'Upload one file at a time');
       file = { bytes: bytes.subarray(headerEnd + 4, end), mime: /content-type:\s*([^\r\n]+)/i.exec(header)?.[1].toLowerCase() };
@@ -69,10 +82,9 @@ function inventoryWrite(actor) {
   if (!['owner', 'manager'].includes(actor.role)) throw new ApiError(403, 'FORBIDDEN', 'Inventory changes require manager access');
 }
 
-export function createApp({ store = new Store(), secret, aiReply = generateReply } = {}) {
+export function createApp({ store = new Store(), secret, aiReply, translateText } = {}) {
   const auth = new Auth(store, secret);
-  const aiAttempts = new Map();
-  const publicAttempts = new Map();
+  const conversationRoutes = createConversationRoutes({ store, aiReply, translateText, jsonBody, version });
   const server = createServer(async (req, res) => {
     const request_id = randomUUID();
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -92,10 +104,11 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
       const path = url.pathname;
       if (!path.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method)) throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Use GET');
+        if (path === '/favicon.ico') { res.writeHead(204); res.end(); return; }
         if (path === '/') { res.writeHead(302, { Location: '/app/' }); res.end(); return; }
         let file;
         if (path === '/app/' || path === '/app') file = resolve(directory, 'public/index.html');
-        else if (['/app/app.js', '/app/app.css'].includes(path)) file = resolve(directory, 'public', basename(path));
+        else if (PUBLIC_APP_ASSETS.has(path)) file = resolve(directory, 'public', basename(path));
         else if (path === '/css/style.css') file = resolve(root, 'css/style.css');
         if (!file) throw new ApiError(404, 'NOT_FOUND', 'Page not found');
         let bytes;
@@ -111,30 +124,18 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
       }
       const publicVehicleMatch = /^\/api\/v1\/public\/vehicles\/([a-zA-Z0-9-]+)$/.exec(path);
       if (publicVehicleMatch) {
-        if (req.method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
+        if (req.method !== 'GET') methodNotAllowed();
         const vehicle = store.publicVehicle(publicVehicleMatch[1]);
         if (!vehicle) throw new ApiError(404, 'NOT_FOUND', 'Vehicle not found');
         send(200, vehicle);
         return;
       }
-      if (path === '/api/v1/public/inquiries') {
-        if (req.method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
-        const address = req.socket.remoteAddress || 'unknown';
-        const now = Date.now();
-        const limit = publicAttempts.get(address) || { count: 0, until: now + 10 * 60 * 1000 };
-        if (limit.until <= now) { limit.count = 0; limit.until = now + 10 * 60 * 1000; }
-        limit.count += 1;
-        publicAttempts.set(address, limit);
-        if (limit.count > 20) throw new ApiError(429, 'RATE_LIMITED', 'Too many inquiries. Try again later.');
-        const result = store.createPublicInquiry(await jsonBody(req));
-        send(result.duplicate ? 200 : 201, result);
-        return;
-      }
+      if (await conversationRoutes.handlePublicInquiry(req, path, send)) return;
       if (path === '/api/v1/auth/login' && req.method === 'POST') { send(200, auth.login(await jsonBody(req), req.socket.remoteAddress)); return; }
       if (path === '/api/v1/auth/accept-invitation' && req.method === 'POST') { send(200, auth.issueToken(store.acceptInvitation(await jsonBody(req)))); return; }
       const actor = auth.authenticate(req.headers.authorization);
       if (!['GET', 'HEAD'].includes(req.method) && !['owner', 'manager', 'sales', 'bdc'].includes(actor.role)) throw new ApiError(403, 'FORBIDDEN', 'Read-only account');
-      if (path === '/api/v1/me' && req.method === 'GET') { send(200, actor); return; }
+      if (await conversationRoutes.handleConversation(req, path, url, actor, send)) return;
       if (path === '/api/v1/users' && req.method === 'GET') {
         store.requireManager(actor);
         const result = store.listUsers(actor, url.searchParams);
@@ -144,18 +145,18 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
       if (path === '/api/v1/users/invitations') {
         if (req.method === 'GET') { send(200, store.listInvitations(actor)); return; }
         if (req.method === 'POST') { send(201, store.createInvitation(await jsonBody(req), actor)); return; }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
+        methodNotAllowed();
       }
       const invitationMatch = /^\/api\/v1\/users\/invitations\/([a-zA-Z0-9-]+)$/.exec(path);
       if (invitationMatch) {
         if (req.method === 'DELETE') { store.revokeInvitation(invitationMatch[1], actor); send(204); return; }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
+        methodNotAllowed();
       }
       const userMatch = /^\/api\/v1\/users\/([a-zA-Z0-9-]+)$/.exec(path);
       if (userMatch) {
         if (req.method === 'GET') { send(200, store.getUser(userMatch[1], actor)); return; }
         if (req.method === 'PATCH') { send(200, store.updateUser(userMatch[1], await jsonBody(req), actor)); return; }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
+        methodNotAllowed();
       }
       if (path === '/api/v1/summary' && req.method === 'GET') {
         const counts = {};
@@ -166,67 +167,11 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
         }
         send(200, counts); return;
       }
-      if (path === '/api/v1/conversations' && req.method === 'GET') {
-        const result = store.listConversations(actor, url.searchParams);
-        send(200, result.data, { ...result.pagination, counts: result.counts });
-        return;
-      }
-      if (path === '/api/v1/conversations' && req.method === 'POST') {
-        send(201, store.createConversation(await jsonBody(req), actor));
-        return;
-      }
-      const messageMatch = /^\/api\/v1\/conversations\/([a-zA-Z0-9-]+)\/messages$/.exec(path);
-      if (messageMatch) {
-        if (req.method === 'POST') {
-          const result = store.addMessage(messageMatch[1], await jsonBody(req), actor, req.headers['idempotency-key']);
-          send(result.replayed ? 200 : 201, result.message, { conversation_version: result.conversation_version, replayed: result.replayed });
-          return;
-        }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
-      }
-      const suggestionMatch = /^\/api\/v1\/conversations\/([a-zA-Z0-9-]+)\/ai-suggestion$/.exec(path);
-      if (suggestionMatch) {
-        if (req.method === 'POST') {
-          const input = await jsonBody(req);
-          if (!input || Array.isArray(input) || typeof input !== 'object') throw new ApiError(422, 'VALIDATION_ERROR', 'Expected a JSON object');
-          for (const key of Object.keys(input)) if (!['tone', 'objective', 'language'].includes(key)) throw new ApiError(422, 'VALIDATION_ERROR', `Unknown field: ${key}`, { [key]: 'Unknown field' });
-          for (const key of ['tone', 'objective', 'language']) if (input[key] !== undefined && (typeof input[key] !== 'string' || input[key].length > 50)) throw new ApiError(422, 'VALIDATION_ERROR', `Invalid ${key}`, { [key]: 'Use a string of at most 50 characters' });
-          const now = Date.now();
-          const limit = aiAttempts.get(actor.id) || { count: 0, until: now + 60000 };
-          if (limit.until <= now) { limit.count = 0; limit.until = now + 60000; }
-          limit.count += 1;
-          aiAttempts.set(actor.id, limit);
-          if (limit.count > 20) throw new ApiError(429, 'RATE_LIMITED', 'Too many AI suggestions. Try again in a minute.');
-          const context = store.aiContext(suggestionMatch[1], actor);
-          const result = await aiReply({
-            vehicleFacts: buildVehicleFacts(context.vehicle),
-            question: context.question.body,
-            history: context.history,
-            language: typeof input.language === 'string' ? input.language : context.conversation.reply_language,
-            tone: typeof input.tone === 'string' ? input.tone : 'warm and upbeat',
-            objective: typeof input.objective === 'string' ? input.objective : 'answer_question',
-          });
-          const latest = store.aiContext(suggestionMatch[1], actor);
-          if (latest.conversation.version !== context.conversation.version || latest.vehicle.version !== context.vehicle.version) {
-            throw new ApiError(409, 'STALE_SUGGESTION', 'The conversation or vehicle changed. Refresh and generate a new draft.');
-          }
-          store.audit('conversations', suggestionMatch[1], actor, 'ai_suggestion_generated', { provider: result.provider, model: result.model, message_id: context.question.id, vehicle_id: context.vehicle.id });
-          send(200, { ...result, question: context.question.body, vehicle_id: context.vehicle.id, generated_at: new Date().toISOString() });
-          return;
-        }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
-      }
-      const conversationMatch = /^\/api\/v1\/conversations\/([a-zA-Z0-9-]+)$/.exec(path);
-      if (conversationMatch) {
-        if (req.method === 'GET') { send(200, store.getConversation(conversationMatch[1], actor)); return; }
-        if (req.method === 'PATCH') { send(200, store.updateConversation(conversationMatch[1], await jsonBody(req), actor, version(req))); return; }
-        throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
-      }
       const estimateMatch = /^\/api\/v1\/vehicles\/([a-zA-Z0-9-]+)\/price-estimate$/.exec(path);
       if (estimateMatch) {
-        if (req.method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
-        const zip = url.searchParams.get('zip') || DEALERSHIP.otdZip;
-        if (zip !== DEALERSHIP.otdZip) throw new ApiError(422, 'VALIDATION_ERROR', 'This test estimate is only configured for ZIP 91731', { zip: 'Use ZIP 91731' });
+        if (req.method !== 'GET') methodNotAllowed();
+        const zip = url.searchParams.get('zip') || OUT_THE_DOOR_ZIP;
+        if (!isSupportedOtdZip(zip)) throw new ApiError(422, 'VALIDATION_ERROR', `This test estimate is only configured for ZIP ${OUT_THE_DOOR_ZIP}`, { zip: `Use ZIP ${OUT_THE_DOOR_ZIP}` });
         const vehicle = store.get('vehicles', estimateMatch[1], actor);
         const cash = ['1', 'true'].includes(String(url.searchParams.get('cash') || '').toLowerCase());
         const estimate = estimateOutTheDoor({ price: vehicle.list_price, cashDiscount: cash ? DEALERSHIP.cashDiscount : 0, zip });
@@ -284,7 +229,7 @@ export function createApp({ store = new Store(), secret, aiReply = generateReply
         }
         if (req.method === 'DELETE' && id) { store.archive(kind, id, actor, version(req)); send(204); return; }
       }
-      throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Method not supported for this endpoint');
+      methodNotAllowed();
     } catch (error) {
       const status = error.status || 500;
       if (status === 500) console.error(`[${request_id}]`, error);

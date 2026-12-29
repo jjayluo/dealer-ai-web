@@ -2,8 +2,6 @@ import { randomBytes, randomUUID, createHmac, timingSafeEqual } from 'node:crypt
 import { ApiError, ROLES } from './domain.mjs';
 import { passwordHash, verifyPassword } from './passwords.mjs';
 
-export { passwordHash } from './passwords.mjs';
-
 export function createUser(store, { organization_id, email, name, role = 'manager', password }) {
   if (!ROLES.includes(role)) throw new ApiError(422, 'VALIDATION_ERROR', `Allowed roles: ${ROLES.join(', ')}`);
   const id = randomUUID();

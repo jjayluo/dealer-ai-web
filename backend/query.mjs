@@ -1,9 +1,10 @@
 import { ApiError, schemas } from './domain.mjs';
+import { parsePositiveInt } from './shared.mjs';
 
 function integer(value, name, fallback, max) {
-  if (value === null) return fallback;
-  if (!/^\d+$/.test(value) || +value < 1 || +value > max) throw new ApiError(422, 'VALIDATION_ERROR', `Invalid ${name}`, { [name]: `Use an integer between 1 and ${max}` });
-  return +value;
+  const parsed = parsePositiveInt(value, fallback, max);
+  if (parsed === null) throw new ApiError(422, 'VALIDATION_ERROR', `Invalid ${name}`, { [name]: `Use an integer between 1 and ${max}` });
+  return parsed;
 }
 export function listRecords(store, kind, params, actor) {
   const page = integer(params.get('page'), 'page', 1, 1000000);
