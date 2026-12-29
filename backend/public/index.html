@@ -6,6 +6,13 @@
   <title>DealerAI — Dealership Workspace</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/app/app.css">
+  <link rel="stylesheet" href="/app/chat.css">
+  <script src="/app/customer-chat.js" defer></script>
+  <script src="/app/app-core.js" defer></script>
+  <script src="/app/app-users.js" defer></script>
+  <script src="/app/app-public.js" defer></script>
+  <script src="/app/app-crm.js" defer></script>
+  <script src="/app/app-conversations.js" defer></script>
   <script src="/app/app.js" defer></script>
 </head>
 <body>
@@ -38,24 +45,54 @@
   </section>
   <section id="inquiry" class="inquiry-card" hidden>
     <p class="inquiry-brand"><a href="#browse">← Available vehicles</a></p>
-    <h1>Ask about this vehicle</h1>
-    <p class="muted">Send a question to our team. No account is needed.</p>
-    <div id="inquiry-vehicle" class="inquiry-vehicle"><p class="muted">Loading vehicle…</p></div>
-    <form id="inquiry-form">
-      <input type="hidden" name="vehicle_id">
-      <input type="hidden" name="submission_id">
-      <div class="editor-grid inquiry-grid">
-        <label>Full name<input name="name" type="text" maxlength="160" autocomplete="name" required></label>
-        <label>Email<input name="email" type="email" maxlength="254" autocomplete="email"></label>
-        <label>Phone<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
-        <label>Preferred contact<select name="preferred_contact"><option value="email">Email</option><option value="phone">Phone</option></select></label>
-        <label class="wide">Your question<textarea name="question" maxlength="4000" required placeholder="What would you like to know about this vehicle?"></textarea></label>
-        <label class="wide inquiry-consent"><input type="checkbox" name="consent" required> I agree to be contacted about this inquiry.</label>
-      </div>
-      <p class="form-error" role="alert"></p>
-      <div class="dialog-actions"><button class="blue-btn" type="submit">Send inquiry</button></div>
-    </form>
-    <div id="inquiry-success" class="inquiry-success" hidden></div>
+    <div id="inquiry-compose-view">
+      <h1>Ask about this vehicle</h1>
+      <p class="muted">Send a question to our team. No account is needed.</p>
+      <div id="inquiry-resume-banner" class="inquiry-resume-banner" hidden></div>
+      <div id="inquiry-vehicle" class="inquiry-vehicle"><p class="muted">Loading vehicle…</p></div>
+      <form id="inquiry-form">
+        <input type="hidden" name="vehicle_id">
+        <input type="hidden" name="submission_id">
+        <div class="editor-grid inquiry-grid">
+          <label>Full name<input name="name" type="text" maxlength="160" autocomplete="name" required></label>
+          <label>Email<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+          <label>Phone<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+          <label>Preferred contact<select name="preferred_contact"><option value="email">Email</option><option value="phone">Phone</option></select></label>
+          <label class="wide">Your question<textarea name="question" maxlength="4000" required placeholder="What would you like to know about this vehicle?"></textarea></label>
+          <label class="wide inquiry-consent"><input type="checkbox" name="consent" required> I agree to be contacted about this inquiry.</label>
+        </div>
+        <p class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button class="blue-btn" type="submit">Send inquiry</button></div>
+      </form>
+      <div id="inquiry-success" class="inquiry-success" hidden></div>
+    </div>
+    <div id="inquiry-chat" class="customer-chat" hidden>
+      <header class="customer-chat-header">
+        <div class="customer-chat-vehicle">
+          <h1 id="customer-chat-title">Vehicle inquiry</h1>
+          <p id="customer-chat-vehicle-meta" class="muted"></p>
+        </div>
+        <div class="customer-chat-meta">
+          <span id="customer-chat-ref" class="customer-chat-ref"></span>
+          <span id="customer-chat-status" class="badge blue">Waiting for salesperson reply</span>
+        </div>
+        <div class="customer-chat-actions">
+          <button type="button" class="secondary-btn compact" id="customer-chat-refresh">Refresh</button>
+          <button type="button" class="secondary-btn compact" id="customer-chat-new">New question</button>
+          <a class="secondary-btn compact" id="customer-chat-back" href="#browse">Back to inventory</a>
+        </div>
+      </header>
+      <div id="customer-chat-messages" class="customer-chat-messages" aria-live="polite"></div>
+      <p id="customer-chat-notice" class="customer-chat-notice" hidden></p>
+      <form id="customer-chat-form" class="customer-chat-composer">
+        <label class="sr-only" for="customer-chat-input">Follow-up question</label>
+        <textarea id="customer-chat-input" name="body" maxlength="4000" required placeholder="Type a follow-up question…"></textarea>
+        <p id="customer-chat-error" class="form-error" role="alert"></p>
+        <div class="customer-chat-composer-actions">
+          <button class="blue-btn" type="submit" id="customer-chat-send">Send</button>
+        </div>
+      </form>
+    </div>
   </section>
   <div id="workspace" class="app" hidden>
     <aside class="sidebar">
@@ -72,6 +109,15 @@
     <main class="main">
       <header class="topbar">
         <div><h1 id="page-title">Inventory</h1><p id="description" class="muted"></p></div>
+        <div class="topbar-controls">
+          <label class="sales-lang-control" for="sales-language-select">
+            <span>My language / 我的语言</span>
+            <select id="sales-language-select" aria-label="My language">
+              <option value="en">English</option>
+              <option value="zh">中文 (Chinese)</option>
+            </select>
+          </label>
+        </div>
       </header>
       <section id="standard-view" class="content">
         <div class="page-actions">

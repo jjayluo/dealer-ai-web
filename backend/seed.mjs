@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createUser } from './auth.mjs';
+import { isValidEmail } from './shared.mjs';
 
 export function seed(store, { email, password } = {}) {
   const existing = store.db.prepare('SELECT id, email, role, status FROM users ORDER BY rowid').all();
@@ -11,7 +12,7 @@ export function seed(store, { email, password } = {}) {
     return false;
   }
   if (!email || !password) return 'unconfigured';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('DEALER_ADMIN_EMAIL must be a valid email address');
+  if (!isValidEmail(email)) throw new Error('DEALER_ADMIN_EMAIL must be a valid email address');
   if (String(password).length < 10) throw new Error('DEALER_ADMIN_PASSWORD must be at least 10 characters');
   createUser(store, { organization_id: randomUUID(), email, password, name: 'Administrator', role: 'owner' });
   return true;
