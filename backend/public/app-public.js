@@ -8,12 +8,34 @@ const inquiryParams = () => {
   return path === 'inquiry' ? new URLSearchParams(query || '') : null;
 };
 let catalogRequest = 0;
+function renderCatalogInquiries() {
+  const box = $('#catalog-inquiries');
+  if (!box) return;
+  const items = window.DealerCustomerChat?.listSavedConversations?.() || [];
+  if (!items.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const statusBadge = status => status === 'closed'
+    ? '<span class="badge gray">Closed</span>'
+    : status === 'replied'
+      ? '<span class="badge green">Replied</span>'
+      : '<span class="badge blue">Open</span>';
+  box.hidden = false;
+  box.innerHTML = `<div class="catalog-inquiries-head"><h2>My inquiries / 我的咨询</h2><span class="muted">${items.length} saved in this browser</span></div>
+    <ul class="catalog-inquiries-list">${items.map(item => `<li>
+      <div class="catalog-inquiry-copy"><strong>${esc(item.vehicle_name || 'Vehicle inquiry')}</strong> ${statusBadge(item.status)}${item.last_message ? `<p class="muted">${esc(item.last_message)}</p>` : ''}</div>
+      <a class="secondary-btn compact" href="#inquiry?token=${encodeURIComponent(item.token)}">Continue chat</a>
+    </li>`).join('')}</ul>`;
+}
 async function showCatalog(params) {
   stopInboxPolling(); window.DealerCustomerChat?.stop?.();
   const request = ++catalogRequest;
   if ($('#editor').open) closeDialog();
   $('#workspace').hidden = true; $('#accept').hidden = true; $('#inquiry').hidden = true; $('#login').hidden = true;
   $('#catalog').hidden = false;
+  renderCatalogInquiries();
   const results = $('#catalog-results');
   const pages = $('#catalog-pages');
   pages.hidden = true;
@@ -150,7 +172,11 @@ $('#inquiry-form').addEventListener('submit', async event => {
     const result = await api('/public/inquiries', { method: 'POST', data });
     if (!currentInquiry(data.submission_id)) return;
     if (result.data?.inquiry_token && window.DealerCustomerChat?.open) {
-      window.DealerCustomerChat.saveToken(result.data.inquiry_token, data.vehicle_id, result.data.reference);
+      window.DealerCustomerChat.saveToken(result.data.inquiry_token, data.vehicle_id, result.data.reference, {
+        vehicle_name: vehicleName(result.data.vehicle) || 'Vehicle inquiry',
+        last_message: String(data.question || '').slice(0, 100),
+        status: 'open',
+      });
       if (typeof history !== 'undefined') {
         history.replaceState(null, '', `${location.pathname}#inquiry?token=${encodeURIComponent(result.data.inquiry_token)}`);
       }

@@ -2,6 +2,8 @@
 (function initDealerCustomerChat(globalObj) {
   const TOKEN_KEY = 'dealer-inquiry-token';
   const VEHICLE_TOKENS_KEY = 'dealer-inquiry-tokens';
+  const HISTORY_KEY = 'dealer-inquiry-history';
+  const MAX_HISTORY = 20;
   const POLL_MS = 3000;
 
   const $ = selector => document.querySelector(selector);
@@ -22,8 +24,11 @@
   };
 
   function getStorage() {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
+    } catch { /* ignore private-mode errors */ }
     if (typeof sessionStorage !== 'undefined') return sessionStorage;
-    return globalObj.sessionStorage;
+    return globalObj.localStorage || globalObj.sessionStorage;
   }
 
   function readStorage(key) {
@@ -47,14 +52,66 @@
     }
   }
 
-  function saveToken(token, vehicleId, reference = '') {
-    if (!token) return;
-    writeStorage(TOKEN_KEY, token);
-    if (vehicleId) {
+  function listSavedConversations() {
+    const raw = readStorage(HISTORY_KEY);
+    let list = [];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed.filter(item => item && typeof item.token === 'string' && item.token);
+      } catch { list = []; }
+    }
+    if (!list.length) {
       const map = readVehicleMap();
-      map[vehicleId] = { token, reference: reference || '', updated_at: new Date().toISOString() };
+      list = Object.entries(map)
+        .filter(([, entry]) => entry?.token)
+        .map(([vehicleId, entry]) => ({
+          token: entry.token,
+          vehicle_id: vehicleId,
+          vehicle_name: entry.vehicle_name || '',
+          reference: entry.reference || '',
+          last_message: entry.last_message || '',
+          status: entry.status || 'open',
+          updated_at: entry.updated_at || '',
+        }));
+    }
+    return list.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  }
+
+  function saveToken(token, vehicleId, reference = '', meta = {}) {
+    if (!token) return;
+    const now = new Date().toISOString();
+    writeStorage(TOKEN_KEY, token);
+    const existing = listSavedConversations();
+    const prev = existing.find(item => item.token === token) || {};
+    const entry = {
+      token,
+      vehicle_id: vehicleId || prev.vehicle_id || '',
+      vehicle_name: meta.vehicle_name || prev.vehicle_name || '',
+      reference: reference || prev.reference || '',
+      last_message: meta.last_message ?? prev.last_message ?? '',
+      status: meta.status || prev.status || 'open',
+      updated_at: now,
+    };
+    const nextList = [entry, ...existing.filter(item => item.token !== token)].slice(0, MAX_HISTORY);
+    writeStorage(HISTORY_KEY, JSON.stringify(nextList));
+    if (entry.vehicle_id) {
+      const map = readVehicleMap();
+      map[entry.vehicle_id] = { token, reference: entry.reference, vehicle_name: entry.vehicle_name, updated_at: now };
       writeStorage(VEHICLE_TOKENS_KEY, JSON.stringify(map));
     }
+  }
+
+  function removeToken(token) {
+    if (!token) return;
+    const nextList = listSavedConversations().filter(item => item.token !== token);
+    writeStorage(HISTORY_KEY, JSON.stringify(nextList));
+    const map = readVehicleMap();
+    let changed = false;
+    for (const [vid, entry] of Object.entries(map)) {
+      if (entry?.token === token) { delete map[vid]; changed = true; }
+    }
+    if (changed) writeStorage(VEHICLE_TOKENS_KEY, JSON.stringify(map));
   }
 
   function getTokenForVehicle(vehicleId) {
@@ -217,8 +274,14 @@
 
   function renderThread(thread, options = {}) {
     state.thread = thread;
-    if (thread?.vehicle?.id && state.token) {
-      saveToken(state.token, thread.vehicle.id, thread.reference);
+    if (state.token) {
+      const msgs = Array.isArray(thread?.messages) ? thread.messages : [];
+      const lastMsg = msgs.length ? msgs[msgs.length - 1].body : '';
+      saveToken(state.token, thread?.vehicle?.id || '', thread?.reference || '', {
+        vehicle_name: vehicleName(thread?.vehicle) || 'Vehicle inquiry',
+        last_message: String(lastMsg || '').slice(0, 100),
+        status: thread?.status === 'closed' || thread?.do_not_contact ? 'closed' : (msgs.some(m => !isCustomerMessage(m)) ? 'replied' : 'open'),
+      });
     }
     renderHeader(thread);
     renderMessages(thread, options);
@@ -241,6 +304,7 @@
     } catch (error) {
       if (seq !== state.requestSeq || state.token !== token) return null;
       if (error.status === 404 || error.status === 400) {
+        removeToken(token);
         if (state.pollTimer && typeof clearInterval === 'function') {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
@@ -309,11 +373,41 @@
     }
   }
 
+  async function copyConversationLink() {
+    const btn = $('#customer-chat-copy');
+    if (!state.token) return;
+    const loc = typeof location !== 'undefined' ? location : globalObj.location;
+    const url = loc ? `${loc.origin || ''}${loc.pathname || '/app/'}#inquiry?token=${encodeURIComponent(state.token)}` : `#inquiry?token=${encodeURIComponent(state.token)}`;
+    let copied = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch { /* fallback below */ }
+    if (!copied && typeof document !== 'undefined' && document.body) {
+      const area = document.createElement('textarea');
+      area.value = url;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { copied = document.execCommand('copy'); } catch { copied = false; }
+      area.remove();
+    }
+    if (btn) {
+      btn.textContent = copied ? 'Link copied!' : 'Copy link';
+      setTimeout(() => { if (btn.textContent === 'Link copied!') btn.textContent = 'Copy link'; }, 2000);
+    }
+  }
+
   function bindEvents() {
     if (state.bound) return;
     state.bound = true;
     $('#customer-chat-form')?.addEventListener('submit', sendFollowUp);
     $('#customer-chat-refresh')?.addEventListener('click', () => { pollNow({ manual: true }); });
+    $('#customer-chat-copy')?.addEventListener('click', copyConversationLink);
     $('#customer-chat-new')?.addEventListener('click', () => {
       const vehicleId = $('#customer-chat-new')?.dataset?.vehicleId || state.thread?.vehicle?.id || '';
       stop();
@@ -391,6 +485,8 @@
     stop,
     pollNow,
     saveToken,
+    removeToken,
+    listSavedConversations,
     getTokenForVehicle,
     getLastToken,
     renderThread,

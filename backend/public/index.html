@@ -20,6 +20,7 @@
     <header class="catalog-header"><span class="login-brand"><span class="brand-mark" aria-hidden="true">D</span>DealerAI</span><a href="#login">Staff sign in</a></header>
     <div class="catalog-content"><h1>Available vehicles</h1>
       <p class="muted">Choose a vehicle to view its details and ask our team a question.</p>
+      <section id="catalog-inquiries" class="catalog-inquiries" aria-label="My inquiries" hidden></section>
       <div id="catalog-results" aria-live="polite"></div>
       <nav id="catalog-pages" class="catalog-pages" aria-label="Inventory pages" hidden></nav>
     </div>
@@ -78,6 +79,7 @@
         </div>
         <div class="customer-chat-actions">
           <button type="button" class="secondary-btn compact" id="customer-chat-refresh">Refresh</button>
+          <button type="button" class="secondary-btn compact" id="customer-chat-copy">Copy link</button>
           <button type="button" class="secondary-btn compact" id="customer-chat-new">New question</button>
           <a class="secondary-btn compact" id="customer-chat-back" href="#browse">Back to inventory</a>
         </div>
